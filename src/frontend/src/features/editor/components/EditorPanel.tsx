@@ -11,7 +11,7 @@ import { subscribeToFileTree, type FileTreeEvent } from '@/features/explorer/ser
 import { pathsEqual } from '@/features/shared/utils/path'
 import { isFileDirty, markFileDirty, clearFileDirty } from '../services/editorDirtyStore'
 import { useFileDirty } from '../hooks/useFileDirty'
-import { getCustomization, subscribePrefs } from '@/features/prefs/stores/prefsStore'
+import { getCustomization, getDefaultMarkdownView, loadPrefs, subscribePrefs } from '@/features/prefs/stores/prefsStore'
 import { monacoTheme, type CustomizationState } from '@/features/customization/theme'
 
 
@@ -54,17 +54,35 @@ export function EditorPanel({ filePath, isDiff, cwd, onSaveSuccess, gitStatuses,
   // Monaco keeps the model alive across unmounts and we must NOT overwrite it.
   const [initialValue, setInitialValue] = useState<string | undefined>(undefined)
   // Toggle between source editor and rendered markdown preview for .md files.
-  const [view, setView] = useState<'editor' | 'preview'>('editor')
+  // Files open in the view chosen in Settings → Workspaces (source by default).
+  const [view, setView] = useState<'editor' | 'preview'>(() => getDefaultMarkdownView())
+  // Set once the user toggles the view of the current file, so a prefs update
+  // arriving later (e.g. prefs still loading on first open) doesn't override it.
+  const viewToggledRef = useRef(false)
   const [, setCustomizationVersion] = useState(0)
   const isMarkdown = !!filePath && filePath.toLowerCase().endsWith('.md')
+  // Only Markdown files have a preview; everything else always shows the editor.
+  const activeView = isMarkdown ? view : 'editor'
 
   // Reset binary override when file changes
   useEffect(() => {
     setForceOpenBinary(false)
     setIsBinaryRuntime(false)
     setInitialValue(undefined)
-    setView('editor')
+    viewToggledRef.current = false
+    setView(getDefaultMarkdownView())
   }, [filePath])
+
+  // Prefs may still be loading when a restored tab mounts: apply the
+  // preference once they arrive unless the user already toggled the view.
+  useEffect(() => {
+    const apply = () => {
+      if (!viewToggledRef.current) setView(getDefaultMarkdownView())
+    }
+    const unsubscribe = subscribePrefs(apply)
+    void loadPrefs().then(apply)
+    return unsubscribe
+  }, [])
 
   const originalContentRef = useRef('')
   const editorRef = useRef<any>(null)
@@ -468,10 +486,13 @@ export function EditorPanel({ filePath, isDiff, cwd, onSaveSuccess, gitStatuses,
                 variant="ghost"
                 size="sm"
                 className="h-6 px-2 text-[11px] font-medium"
-                onClick={() => setView((v) => (v === 'editor' ? 'preview' : 'editor'))}
-                title={view === 'editor' ? 'Preview rendered markdown' : 'Edit source'}
+                onClick={() => {
+                  viewToggledRef.current = true
+                  setView((v) => (v === 'editor' ? 'preview' : 'editor'))
+                }}
+                title={activeView === 'editor' ? 'Preview rendered markdown' : 'Edit source'}
               >
-                {view === 'editor' ? (
+                {activeView === 'editor' ? (
                   <>
                     <Eye className="h-3.5 w-3.5 mr-1" />
                     Preview
@@ -576,7 +597,7 @@ export function EditorPanel({ filePath, isDiff, cwd, onSaveSuccess, gitStatuses,
           <div className="absolute inset-0 flex">
             {/* Monaco editor — kept mounted (hidden) when preview is shown so
                 the undo stack, cursor and scroll state are preserved. */}
-            <div className={view === 'editor' ? 'h-full w-full' : 'hidden'}>
+            <div className={activeView === 'editor' ? 'h-full w-full' : 'hidden'}>
               <Editor
                 key={filePath}
                 height="100%"
@@ -605,7 +626,7 @@ export function EditorPanel({ filePath, isDiff, cwd, onSaveSuccess, gitStatuses,
               />
             </div>
             {isMarkdown && (
-              <div className={view === 'preview' ? 'h-full w-full' : 'hidden'}>
+              <div className={activeView === 'preview' ? 'h-full w-full' : 'hidden'}>
                 <MarkdownPreviewView content={editedContent} filePath={filePath!} cwd={cwd} onOpenFile={onOpenFile} />
               </div>
             )}

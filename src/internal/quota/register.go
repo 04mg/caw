@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -13,7 +14,6 @@ import (
 	"github.com/04mg/caw/internal/prefs"
 	"github.com/04mg/caw/internal/state"
 )
-
 
 // perProviderTimeout bounds how long a single quota provider may block the
 // /quotas response. A slow or hung provider (e.g. antigravity spawning an
@@ -128,6 +128,12 @@ func (s *Service) Settings() (map[string]map[string]string, error) {
 			} else {
 				settings[name]["installed"] = "false"
 			}
+		}
+		if detector, ok := provider.(LocalLoginDetector); ok {
+			if settings[name] == nil {
+				settings[name] = make(map[string]string)
+			}
+			settings[name]["localLogin"] = strconv.FormatBool(detector.HasLocalLogin())
 		}
 	}
 	return settings, nil
@@ -383,9 +389,13 @@ func allowsEmptyQuotaConfig(provider string) bool {
 	switch provider {
 	case "antigravity", "claude", "codex", "copilot":
 		return true
-	default:
-		return false
 	}
+	// Providers that can read a CLI login from disk (e.g. Command Code) work
+	// without configuration only when that login exists.
+	if detector, ok := registry[provider].(LocalLoginDetector); ok {
+		return detector.HasLocalLogin()
+	}
+	return false
 }
 
 func fetchQuotaWithTimeout(provider QuotaProvider, config map[string]string) ProviderResponse {

@@ -5,6 +5,7 @@ import { SmartContextMenu } from '@/features/explorer/components/SmartContextMen
 import { getCustomization, subscribePrefs } from '@/features/prefs/stores/prefsStore'
 import { setAllTerminalBackgroundTransparency } from '../services/terminalRegistry'
 import { attachTouchScroll, isTerminalAtBottom } from '../services/touchScroll'
+import { writeSystemClipboard } from '../services/clipboard'
 
 interface TerminalPanelProps {
   terminalId: string
@@ -12,36 +13,6 @@ interface TerminalPanelProps {
   cmd?: string[]
   env?: [string, string][]
   isActive?: boolean
-}
-
-function copyToClipboard(text: string): boolean {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).catch(() => {
-      fallbackCopyToClipboard(text)
-    })
-    return true
-  }
-  return fallbackCopyToClipboard(text)
-}
-
-function fallbackCopyToClipboard(text: string): boolean {
-  const textArea = document.createElement('textarea')
-  textArea.value = text
-  textArea.style.top = '0'
-  textArea.style.left = '0'
-  textArea.style.position = 'fixed'
-  textArea.style.opacity = '0'
-  document.body.appendChild(textArea)
-  textArea.focus()
-  textArea.select()
-  try {
-    const successful = document.execCommand('copy')
-    document.body.removeChild(textArea)
-    return successful
-  } catch {
-    document.body.removeChild(textArea)
-    return false
-  }
 }
 
 // Rows the view must be scrolled up before the "jump to bottom" button shows.
@@ -497,7 +468,7 @@ export function TerminalPanel({ terminalId, cwd, cmd, env, isActive }: TerminalP
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (savedSelection) {
-      copyToClipboard(savedSelection)
+      void writeSystemClipboard(savedSelection)
     }
     setContextMenu(null)
   }
@@ -505,7 +476,7 @@ export function TerminalPanel({ terminalId, cwd, cmd, env, isActive }: TerminalP
   const handleCopyTui = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (tuiClipboard) {
-      copyToClipboard(tuiClipboard)
+      void writeSystemClipboard(tuiClipboard)
     }
     setContextMenu(null)
   }

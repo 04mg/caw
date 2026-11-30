@@ -4,7 +4,7 @@ import { Slider } from '@/components/slider'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/select'
 import { Checkbox } from '@/components/checkbox'
 
-import { Palette, Bot, Terminal, Check, ChartSpline, ArrowLeft, LogIn, ExternalLink, Loader2, Folder, Settings as SettingsIcon, X, Bell, Mic, Download, HardDrive, Globe, Trash2, Minus, Plus, RefreshCw, Keyboard, PawPrint, ImagePlus } from 'lucide-react'
+import { Palette, Bot, Terminal, Check, ChartSpline, ArrowLeft, LogIn, ExternalLink, Loader2, Folder, Settings as SettingsIcon, X, Bell, Mic, Download, HardDrive, Globe, Trash2, Minus, Plus, RefreshCw, Keyboard, PawPrint, ImagePlus, Eye, Code } from 'lucide-react'
 import { CommandCodeIcon } from '@/features/agents/components/CommandCodeIcon'
 import { ZedIcon } from '@/features/agents/components/ZedIcon'
 import { ClaudeIcon } from '@/features/agents/components/ClaudeIcon'
@@ -15,7 +15,7 @@ import { OpenCodeIcon } from '@/features/agents/components/OpenCodeIcon'
 import { OllamaIcon } from '@/features/agents/components/OllamaIcon'
 import { OpenRouterIcon } from '@/features/agents/components/OpenRouterIcon'
 import { agentTypes } from '@/features/agents/services/agentTypes'
-import { getAgentCmdOverrides, getCustomization, setCustomization, setAgentCmdOverride, setDefaultNewAgent as setPrefDefaultNewAgent, setDisabledAgents as setPrefDisabledAgents, setDisabledProviders as setPrefDisabledProviders, setDefaultShell as setPrefDefaultShell, setParkedTerminals as setPrefParkedTerminals, loadPrefs, getHotkey, setHotkey as setPrefHotkey, resetHotkey as resetPrefHotkey, resetAllHotkeys as resetAllPrefHotkeys, DEFAULT_HOTKEYS, HOTKEY_LABELS, DEFAULT_PARKED_TERMINALS } from '@/features/prefs/stores/prefsStore'
+import { getAgentCmdOverrides, getCustomization, setCustomization, setAgentCmdOverride, setDefaultNewAgent as setPrefDefaultNewAgent, setDisabledAgents as setPrefDisabledAgents, setDisabledProviders as setPrefDisabledProviders, setDefaultShell as setPrefDefaultShell, setParkedTerminals as setPrefParkedTerminals, setDefaultMarkdownView as setPrefDefaultMarkdownView, type MarkdownView, loadPrefs, getHotkey, setHotkey as setPrefHotkey, resetHotkey as resetPrefHotkey, resetAllHotkeys as resetAllPrefHotkeys, DEFAULT_HOTKEYS, HOTKEY_LABELS, DEFAULT_PARKED_TERMINALS } from '@/features/prefs/stores/prefsStore'
 import { applyCustomization, bundledTheme, normalizeCustomization, type CustomizationState } from '@/features/customization/theme'
 import { getDeviceId, getDeviceName } from '@/features/devices/services/device'
 import { applyTerminalCustomization, setAllTerminalFontSizes } from '@/features/terminal/services/terminalRegistry'
@@ -113,6 +113,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
   const [disabledProviders, setDisabledProviders] = useState<string[]>([])
   const [fontSize, setFontSize] = useState(13)
   const [shellPath, setShellPath] = useState('')
+  const [markdownView, setMarkdownView] = useState<MarkdownView>('editor')
   const [parkedLimit, setParkedLimit] = useState(DEFAULT_PARKED_TERMINALS)
   const [scrollSpeed, setScrollSpeed] = useState(TOUCH_SCROLL_DEFAULTS.speed)
   const [scrollFriction, setScrollFriction] = useState(TOUCH_SCROLL_DEFAULTS.friction)
@@ -224,6 +225,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
       const currentProvider = current[providerId] || createEmptyQuotaProvider()
       const updatedProvider = updater({
         installed: currentProvider.installed,
+        localLogin: currentProvider.localLogin,
         accounts: currentProvider.accounts.map((account) => ({ ...account, config: { ...account.config } })),
         defaultAccountId: currentProvider.defaultAccountId,
       })
@@ -308,6 +310,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
         for (const [providerId, provider] of Object.entries(legacy.providers)) {
           if (normalized.providers[providerId]) {
             normalized.providers[providerId].installed = provider.installed
+            normalized.providers[providerId].localLogin = provider.localLogin
           }
         }
         setQuotaSettingsMode(normalized.mode)
@@ -420,6 +423,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
         setDisabledProviders(p.disabledProviders)
         setDefaultNewAgent(p.defaultNewAgent)
         setShellPath(p.defaultShell)
+        setMarkdownView(p.defaultMarkdownView === 'preview' ? 'preview' : 'editor')
         const v = p.parkedTerminals
         setParkedLimit(Number.isFinite(v) ? Math.max(0, Math.min(16, Math.floor(v))) : DEFAULT_PARKED_TERMINALS)
         setCustomizationState(p.customization)
@@ -1528,7 +1532,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
             <div className="flex flex-col gap-4">
               <div>
                 <h3 className="text-sm font-medium mb-1">Workspaces</h3>
-                <p className="text-xs text-muted-foreground">Configure what opens by default when creating a new workspace.</p>
+                <p className="text-xs text-muted-foreground">Configure what opens by default when creating a new workspace or opening files.</p>
               </div>
 
               <div className="flex flex-col gap-2 mt-2">
@@ -1592,6 +1596,34 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                         )
                       })
                   })()}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 mt-2">
+                <label className="text-xs font-medium">Open Markdown Files In</label>
+                <p className="text-[10px] text-muted-foreground">Choose whether <code>.md</code> files open as source or as the rendered preview. You can still switch per file with the Preview / Edit button.</p>
+                <div className="flex flex-col gap-1.5 mt-1">
+                  {([
+                    { id: 'editor', label: 'Editor (source)', icon: Code },
+                    { id: 'preview', label: 'Preview (rendered)', icon: Eye },
+                  ] as const).map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      onClick={() => {
+                        setMarkdownView(id)
+                        void savePref(() => setPrefDefaultMarkdownView(id))
+                      }}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-xs font-medium transition-all ${
+                        markdownView === id
+                          ? 'border-primary ring-1 ring-ring bg-primary/10'
+                          : 'border-border hover:bg-accent/20'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span className="flex-1 text-left">{label}</span>
+                      {markdownView === id && <Check className="h-3.5 w-3.5 text-primary" />}
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>
@@ -2075,11 +2107,73 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
 
                 {selectedLimitProvider === 'commandcode' && (
                   <div className="flex flex-col gap-3 p-4 rounded-xl border border-border bg-secondary/10 shrink-0">
-                    <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Command Code Authentication</label>
+                        {selectedLimitConfig.importedAt ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 font-medium bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                            <Check className="h-3 w-3" />
+                            Imported
+                          </span>
+                        ) : selectedLimitConfig.apiKey ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 font-medium bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                            <Check className="h-3 w-3" />
+                            API Key
+                          </span>
+                        ) : selectedLimitConfig.cookie ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground font-medium bg-muted/40 px-2 py-0.5 rounded-full border border-border">
+                            Session Cookie
+                          </span>
+                        ) : selectedLimitProviderSettings.localLogin && selectedLimitAccount.id === 'default' ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground font-medium bg-muted/40 px-2 py-0.5 rounded-full border border-border">
+                            Live CLI Session
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                            Not Configured
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[10px] text-muted-foreground leading-normal">
-                        Provide your Command Code session cookie to fetch usage limits. Copy it from the <code>__Secure-commandcode_prod_.session_token</code> cookie on commandcode.ai.
+                        Limits are read with the API key from your Command Code CLI login (<code>cmd login</code>), the same way <code>/usage</code> does. The default account uses the live CLI login automatically; click <strong>Import Current Login</strong> to snapshot it for this account, or paste an API key below.
                       </p>
-                      <label className="text-[10px] font-semibold text-muted-foreground mt-1.5 uppercase tracking-wider">Session Cookie</label>
+
+                      {importError && selectedLimitProvider === 'commandcode' && (
+                        <div className="px-3 py-2 rounded-lg border border-red-400/30 bg-red-500/10 text-xs text-red-400">
+                          {importError}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleImportLogin('commandcode', selectedLimitAccount.id)}
+                        disabled={importingProvider === 'commandcode'}
+                        className="flex items-center justify-center gap-2 w-full mt-1 px-3 py-2 rounded-lg border border-border bg-background text-xs font-medium text-foreground hover:bg-accent/30 disabled:opacity-50 transition-all cursor-pointer"
+                      >
+                        {importingProvider === 'commandcode' ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        {selectedLimitConfig.importedAt ? 'Re-import Current Login' : 'Import Current Login'}
+                      </button>
+
+                      <label className="text-[10px] font-semibold text-muted-foreground mt-1.5 uppercase tracking-wider">API Key</label>
+                      <input
+                        type="password"
+                        value={selectedLimitConfig.apiKey || ''}
+                        onChange={(e) => {
+                          const val = e.target.value
+                          updateLimitConfigValue('commandcode', 'apiKey', val)
+                        }}
+                        placeholder="Paste a Command Code API key..."
+                        className="w-full px-3 py-2 rounded-lg border border-input bg-background text-xs font-mono text-foreground placeholder:text-muted-foreground/40 outline-none focus:border-primary focus:ring-1 focus:ring-ring transition-all"
+                      />
+
+                      <label className="text-[10px] font-semibold text-muted-foreground mt-1.5 uppercase tracking-wider">Session Cookie (legacy)</label>
+                      <p className="text-[10px] text-muted-foreground leading-normal">
+                        Only used when no API key is set. Copy it from the <code>__Secure-commandcode_prod_.session_token</code> cookie on commandcode.ai.
+                      </p>
                       <input
                         type="password"
                         value={selectedLimitConfig.cookie || ''}
