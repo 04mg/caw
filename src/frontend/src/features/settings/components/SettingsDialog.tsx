@@ -4,7 +4,7 @@ import { Slider } from '@/components/slider'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/select'
 import { Checkbox } from '@/components/checkbox'
 
-import { Palette, Bot, Terminal, Check, ChartSpline, ArrowLeft, LogIn, ExternalLink, Loader2, Folder, Settings as SettingsIcon, X, Bell, Mic, Download, HardDrive, Globe, Trash2, Minus, Plus, RefreshCw, Keyboard, PawPrint, ImagePlus } from 'lucide-react'
+import { Palette, Bot, Terminal, Check, ChartSpline, ArrowLeft, LogIn, ExternalLink, Loader2, Folder, Settings as SettingsIcon, X, Bell, Mic, Download, HardDrive, Globe, Trash2, Minus, Plus, RefreshCw, Keyboard, PawPrint, ImagePlus, Eye, Code } from 'lucide-react'
 import { CommandCodeIcon } from '@/features/agents/components/CommandCodeIcon'
 import { ZedIcon } from '@/features/agents/components/ZedIcon'
 import { ClaudeIcon } from '@/features/agents/components/ClaudeIcon'
@@ -15,7 +15,7 @@ import { OpenCodeIcon } from '@/features/agents/components/OpenCodeIcon'
 import { OllamaIcon } from '@/features/agents/components/OllamaIcon'
 import { OpenRouterIcon } from '@/features/agents/components/OpenRouterIcon'
 import { agentTypes } from '@/features/agents/services/agentTypes'
-import { getAgentCmdOverrides, getCustomization, setCustomization, setAgentCmdOverride, setDefaultNewAgent as setPrefDefaultNewAgent, setDisabledAgents as setPrefDisabledAgents, setDisabledProviders as setPrefDisabledProviders, setDefaultShell as setPrefDefaultShell, setParkedTerminals as setPrefParkedTerminals, loadPrefs, getHotkey, setHotkey as setPrefHotkey, resetHotkey as resetPrefHotkey, resetAllHotkeys as resetAllPrefHotkeys, DEFAULT_HOTKEYS, HOTKEY_LABELS, DEFAULT_PARKED_TERMINALS } from '@/features/prefs/stores/prefsStore'
+import { getAgentCmdOverrides, getCustomization, setCustomization, setAgentCmdOverride, setDefaultNewAgent as setPrefDefaultNewAgent, setDisabledAgents as setPrefDisabledAgents, setDisabledProviders as setPrefDisabledProviders, setDefaultShell as setPrefDefaultShell, setParkedTerminals as setPrefParkedTerminals, setDefaultMarkdownView as setPrefDefaultMarkdownView, type MarkdownView, loadPrefs, getHotkey, setHotkey as setPrefHotkey, resetHotkey as resetPrefHotkey, resetAllHotkeys as resetAllPrefHotkeys, DEFAULT_HOTKEYS, HOTKEY_LABELS, DEFAULT_PARKED_TERMINALS } from '@/features/prefs/stores/prefsStore'
 import { applyCustomization, bundledTheme, normalizeCustomization, type CustomizationState } from '@/features/customization/theme'
 import { getDeviceId, getDeviceName } from '@/features/devices/services/device'
 import { applyTerminalCustomization, setAllTerminalFontSizes } from '@/features/terminal/services/terminalRegistry'
@@ -113,6 +113,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
   const [disabledProviders, setDisabledProviders] = useState<string[]>([])
   const [fontSize, setFontSize] = useState(13)
   const [shellPath, setShellPath] = useState('')
+  const [markdownView, setMarkdownView] = useState<MarkdownView>('editor')
   const [parkedLimit, setParkedLimit] = useState(DEFAULT_PARKED_TERMINALS)
   const [scrollSpeed, setScrollSpeed] = useState(TOUCH_SCROLL_DEFAULTS.speed)
   const [scrollFriction, setScrollFriction] = useState(TOUCH_SCROLL_DEFAULTS.friction)
@@ -422,6 +423,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
         setDisabledProviders(p.disabledProviders)
         setDefaultNewAgent(p.defaultNewAgent)
         setShellPath(p.defaultShell)
+        setMarkdownView(p.defaultMarkdownView === 'preview' ? 'preview' : 'editor')
         const v = p.parkedTerminals
         setParkedLimit(Number.isFinite(v) ? Math.max(0, Math.min(16, Math.floor(v))) : DEFAULT_PARKED_TERMINALS)
         setCustomizationState(p.customization)
@@ -1530,7 +1532,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
             <div className="flex flex-col gap-4">
               <div>
                 <h3 className="text-sm font-medium mb-1">Workspaces</h3>
-                <p className="text-xs text-muted-foreground">Configure what opens by default when creating a new workspace.</p>
+                <p className="text-xs text-muted-foreground">Configure what opens by default when creating a new workspace or opening files.</p>
               </div>
 
               <div className="flex flex-col gap-2 mt-2">
@@ -1594,6 +1596,34 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                         )
                       })
                   })()}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 mt-2">
+                <label className="text-xs font-medium">Open Markdown Files In</label>
+                <p className="text-[10px] text-muted-foreground">Choose whether <code>.md</code> files open as source or as the rendered preview. You can still switch per file with the Preview / Edit button.</p>
+                <div className="flex flex-col gap-1.5 mt-1">
+                  {([
+                    { id: 'editor', label: 'Editor (source)', icon: Code },
+                    { id: 'preview', label: 'Preview (rendered)', icon: Eye },
+                  ] as const).map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      onClick={() => {
+                        setMarkdownView(id)
+                        void savePref(() => setPrefDefaultMarkdownView(id))
+                      }}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-xs font-medium transition-all ${
+                        markdownView === id
+                          ? 'border-primary ring-1 ring-ring bg-primary/10'
+                          : 'border-border hover:bg-accent/20'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span className="flex-1 text-left">{label}</span>
+                      {markdownView === id && <Check className="h-3.5 w-3.5 text-primary" />}
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>

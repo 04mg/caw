@@ -13,6 +13,8 @@ export interface PetsConfig {
   uniquePerAgent?: boolean
 }
 
+export type MarkdownView = 'editor' | 'preview'
+
 export interface PrefsState {
   defaultNewAgent: string
   disabledAgents: string[]
@@ -20,6 +22,8 @@ export interface PrefsState {
   agentCmds: Record<string, string[]>
   defaultShell: string
   parkedTerminals: number
+  /** How Markdown files open in the editor panel. */
+  defaultMarkdownView: MarkdownView
   hotkeys: Record<string, string>
   pets: PetsConfig
   customization: CustomizationState
@@ -74,6 +78,7 @@ let cache: PrefsState = {
   agentCmds: {},
   defaultShell: '',
   parkedTerminals: DEFAULT_PARKED_TERMINALS,
+  defaultMarkdownView: 'editor',
   hotkeys: { ...DEFAULT_HOTKEYS },
   pets: { ...DEFAULT_PETS, agentPins: {} },
   customization: DEFAULT_CUSTOMIZATION,
@@ -156,6 +161,14 @@ export function getDefaultShell(): string {
 export function getParkedTerminalLimit(): number {
   const v = cache.parkedTerminals
   return Number.isFinite(v) ? Math.max(0, Math.min(16, Math.floor(v))) : DEFAULT_PARKED_TERMINALS
+}
+
+export function getDefaultMarkdownView(): MarkdownView {
+  return cache.defaultMarkdownView === 'preview' ? 'preview' : 'editor'
+}
+
+export async function setDefaultMarkdownView(v: MarkdownView): Promise<boolean> {
+  return persistAndBroadcast({ ...cache, defaultMarkdownView: v })
 }
 
 export async function setParkedTerminals(v: number): Promise<boolean> {
