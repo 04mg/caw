@@ -2,18 +2,25 @@ package providers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/04mg/caw/internal/quota"
 )
 
-// CommandCodeProvider reports Command Code (commandcode.ai) limits by calling
-// Langbase's internal billing endpoint authenticated with the user's session
-// cookie (__Secure-commandcode_prod_.session_token) fetched from the browser.
+// CommandCodeProvider reports Command Code (commandcode.ai) limits.
+//
+// The preferred source is the same API the Command Code CLI's /usage view
+// calls, authenticated with the API key that `cmd login` stores in
+// ~/.commandcode/auth.json (or COMMAND_CODE_API_KEY). An API key can also be
+// imported or pasted per account. Accounts that still carry a browser session
+// cookie (__Secure-commandcode_prod_.session_token) keep using the legacy
+// internal billing endpoints.
 type CommandCodeProvider struct{}
 
 func init() {
@@ -34,7 +41,9 @@ type commandCodeWindow struct {
 type commandCodeCredits struct {
 	MonthlyCredits           float64 `json:"monthlyCredits"`
 	PurchasedCredits         float64 `json:"purchasedCredits"`
+	FreeCredits              float64 `json:"freeCredits"`
 	OpensourceMonthlyCredits float64 `json:"opensourceMonthlyCredits"`
+	PlanID                   string  `json:"planId"`
 }
 
 // commandCodeCreditsResponse mirrors the top-level response of
@@ -87,6 +96,27 @@ func (r *commandCodeCreditsResponse) window(name string) *commandCodeWindow {
 	return nil
 }
 
+// applyCommandCodeWindows maps the 5-hour and weekly rate-limit windows of a
+// credits response onto res. Windows the plan doesn't track are left empty.
+func applyCommandCodeWindows(res *quota.QuotaResponse, parsed *commandCodeCreditsResponse) {
+	if win := parsed.window("fiveHour"); win != nil {
+		res.FiveHour = quota.Quota{
+			Used:      roundUsed(win.Used),
+			Limit:     win.Cap,
+			Unit:      "currency",
+			ResetTime: commandCodeResetTime(win.ResetAt),
+		}
+	}
+	if win := parsed.window("weekly"); win != nil {
+		res.Weekly = quota.Quota{
+			Used:      roundUsed(win.Used),
+			Limit:     win.Cap,
+			Unit:      "currency",
+			ResetTime: commandCodeResetTime(win.ResetAt),
+		}
+	}
+}
+
 // commandCodeResetTime converts the API's millisecond epoch to an RFC 3339
 // timestamp, or "" when resetAt is absent or zero.
 func commandCodeResetTime(ms int64) string {
@@ -110,11 +140,49 @@ func roundCredits(v float64) float64 {
 }
 
 func (p *CommandCodeProvider) GetQuotas(config map[string]string) (*quota.QuotaResponse, error) {
-	cookie := config["cookie"]
-	if cookie == "" {
-		return nil, fmt.Errorf("session cookie is required")
+	if key := strings.TrimSpace(config["apiKey"]); key != "" {
+		res, err := fetchCommandCodeQuotasWithAPIKey(key)
+		if err != nil && errors.Is(err, errCommandCodeUnauthorized) {
+			// An imported key goes stale after `cmd logout`/`cmd login`. Retry
+			// once with the live CLI login before surfacing the error.
+			if live, lerr := readCommandCodeLocalAPIKey(); lerr == nil && live != key {
+				res, err = fetchCommandCodeQuotasWithAPIKey(live)
+			}
+		}
+		return res, err
 	}
+	if cookie := strings.TrimSpace(config["cookie"]); cookie != "" {
+		return fetchCommandCodeQuotasWithCookie(cookie)
+	}
+	key, err := readCommandCodeLocalAPIKey()
+	if err != nil {
+		return nil, err
+	}
+	return fetchCommandCodeQuotasWithAPIKey(key)
+}
 
+// HasLocalLogin reports whether the Command Code CLI is logged in on this
+// machine, so limits can be shown without any manual configuration.
+func (p *CommandCodeProvider) HasLocalLogin() bool {
+	_, err := readCommandCodeLocalAPIKey()
+	return err == nil
+}
+
+// ImportLogin snapshots the API key of the current Command Code CLI login.
+func (p *CommandCodeProvider) ImportLogin() (map[string]string, error) {
+	key, err := readCommandCodeLocalAPIKey()
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{
+		"apiKey":     key,
+		"importedAt": time.Now().UTC().Format(time.RFC3339),
+	}, nil
+}
+
+// fetchCommandCodeQuotasWithCookie reads limits from the internal billing
+// endpoints with a browser session cookie (legacy configuration).
+func fetchCommandCodeQuotasWithCookie(cookie string) (*quota.QuotaResponse, error) {
 	const endpoint = "https://api.commandcode.ai/internal/billing/credits"
 	req, err := http.NewRequest("GET", endpoint, nil)
 	if err != nil {
@@ -147,23 +215,7 @@ func (p *CommandCodeProvider) GetQuotas(config map[string]string) (*quota.QuotaR
 	}
 
 	res := &quota.QuotaResponse{}
-
-	if win := parsed.window("fiveHour"); win != nil {
-		res.FiveHour = quota.Quota{
-			Used:      roundUsed(win.Used),
-			Limit:     win.Cap,
-			Unit:      "currency",
-			ResetTime: commandCodeResetTime(win.ResetAt),
-		}
-	}
-	if win := parsed.window("weekly"); win != nil {
-		res.Weekly = quota.Quota{
-			Used:      roundUsed(win.Used),
-			Limit:     win.Cap,
-			Unit:      "currency",
-			ResetTime: commandCodeResetTime(win.ResetAt),
-		}
-	}
+	applyCommandCodeWindows(res, &parsed)
 
 	// The /credits endpoint reports remaining balances. The intended display is
 	// "consumed / total" (e.g. 1.55$ / 10$), i.e. how much has been used out of

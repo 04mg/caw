@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { RingBuffer } from './ringBuffer'
+import { parseOsc52, writeSystemClipboard } from './clipboard'
 import { getCustomization, getDefaultShell, getParkedTerminalLimit, subscribePrefs } from '@/features/prefs/stores/prefsStore'
 import { terminalTheme, type CustomizationState } from '@/features/customization/theme'
 
@@ -321,33 +322,24 @@ function makeTerminal(): { term: Terminal; fit: FitAddon } {
     return dims
   }
   
-  // Register OSC 52 handler to capture TUI clipboard writes
+  // OSC 52: TUIs and multiplexers (herdr, tmux, Neovim...) copy by sending
+  // `ESC ] 52 ; c ; <base64> BEL`. Mirror it to the system clipboard like a
+  // native terminal does, and keep the last value for the context menu's
+  // "Copy TUI Clipboard" (used when the browser refuses the automatic
+  // write, e.g. without user activation). Writes replayed from scrollback
+  // are not mirrored, so reattaching never overwrites the clipboard with a
+  // stale copy.
   term.parser.registerOscHandler(52, (data) => {
-    try {
-      const parts = data.split(';')
-      let base64Data = ''
-      if (parts.length > 1) {
-        base64Data = parts[1]
-      } else {
-        base64Data = parts[0]
-      }
-      if (base64Data === '?') {
-        // Query - ignore
-        return true
-      }
-      if (!base64Data) {
-        ;(term as any)._tuiClipboard = ''
-        return true
-      }
-      const binaryString = atob(base64Data.trim())
-      const bytes = new Uint8Array(binaryString.length)
-      for (let i = 0; i < binaryString.length; i++) {
-        bytes[i] = binaryString.charCodeAt(i)
-      }
-      const decoded = new TextDecoder().decode(bytes)
-      ;(term as any)._tuiClipboard = decoded
-    } catch (e) {
-      console.error('Failed to parse OSC 52 data:', e)
+    const req = parseOsc52(data)
+    if (!req) {
+      console.error('Failed to parse OSC 52 data')
+      return true
+    }
+    if (req.kind === 'query') return true // reading the clipboard is never allowed
+    const text = req.kind === 'set' ? req.text : ''
+    ;(term as any)._tuiClipboard = text
+    if (text && !(replayWrites.get(term) ?? 0) && document.hasFocus()) {
+      void writeSystemClipboard(text)
     }
     return true
   })
@@ -588,6 +580,22 @@ function safeScrollToBottom(inst: TerminalInstance) {
 // scrollbar that no longer tracks the content). By counting in-flight
 // writes, resize requests can be deferred (see _pendingResize) until the
 // buffer is quiescent.
+// replayWrites counts, per xterm.js instance, the writes of replayed
+// scrollback still being parsed. The OSC 52 handler checks it so replayed
+// clipboard writes are not mirrored to the system clipboard.
+const replayWrites = new WeakMap<Terminal, number>()
+
+// writeReplayToTerm writes replayed output (scrollback / local ring buffer)
+// and marks it as a replay until xterm.js has parsed it.
+function writeReplayToTerm(inst: TerminalInstance, data: string, after?: () => void) {
+  const term = inst.term
+  replayWrites.set(term, (replayWrites.get(term) ?? 0) + 1)
+  writeToTerm(inst, data, () => {
+    replayWrites.set(term, Math.max(0, (replayWrites.get(term) ?? 1) - 1))
+    after?.()
+  })
+}
+
 function writeToTerm(inst: TerminalInstance, data: string, after?: () => void) {
   inst._pendingWrites++
   const finish = () => {
@@ -700,11 +708,12 @@ function cancelFlush(inst: TerminalInstance) {
   }
 }
 
-function flushPending(inst: TerminalInstance) {
+function flushPending(inst: TerminalInstance, replay = false) {
   const queue = inst._pendingQueue
   inst._pendingQueue = []
+  const write = replay ? writeReplayToTerm : writeToTerm
   for (const data of queue) {
-    writeToTerm(inst, data, () => {
+    write(inst, data, () => {
       safeScrollToBottom(inst)
     })
     inst.buffer.push(data)
@@ -802,7 +811,8 @@ function connectWs(inst: TerminalInstance, backendId: string, noScrollback = fal
             }
           } catch { /* ignore */ }
         }
-        flushPending(inst)
+        // The queue holds the backend's scrollback replay.
+        flushPending(inst, hadReplay)
         // If nothing was queued there is no write to drain and thus no
         // applyPendingResize; apply the re-fit immediately.
         if (hadReplay && inst._pendingResize && inst._pendingWrites === 0) {
@@ -1046,7 +1056,7 @@ export async function attachTerminal(
           // being parsed are deferred (writeToTerm → _pendingResize) and
           // applied once the buffer is quiescent, so the reflow never runs
           // mid-write and the scrollback/scrollbar stay intact.
-          writeToTerm(existing, existing.buffer.join(''), () => {
+          writeReplayToTerm(existing, existing.buffer.join(''), () => {
             try { term.scrollToBottom() } catch { /* ignore */ }
             existing._replaying = false
             // Re-apply the tracked DEC private modes (mouse tracking, SGR

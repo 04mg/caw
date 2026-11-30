@@ -90,10 +90,13 @@ type PrefsState struct {
 	// ParkedTerminals is the number of recently-used terminal xterm.js
 	// instances the client keeps mounted in the background so switching back
 	// to them is instant (no scrollback replay / WS reconnect). Desktop only.
-	ParkedTerminals int                `json:"parkedTerminals"`
-	Hotkeys         map[string]string  `json:"hotkeys"`
-	Pets            PetsConfig         `json:"pets"`
-	Customization   CustomizationState `json:"customization"`
+	ParkedTerminals int `json:"parkedTerminals"`
+	// DefaultMarkdownView is how Markdown files open in the editor panel:
+	// "editor" (Monaco source, the default) or "preview" (rendered).
+	DefaultMarkdownView string             `json:"defaultMarkdownView"`
+	Hotkeys             map[string]string  `json:"hotkeys"`
+	Pets                PetsConfig         `json:"pets"`
+	Customization       CustomizationState `json:"customization"`
 }
 
 const (
@@ -103,11 +106,23 @@ const (
 	keyAgentCmds           = "pref_agent_cmds"
 	keyDefaultShell        = "pref_default_shell"
 	keyParkedTerminals     = "pref_parked_terminals"
+	keyDefaultMarkdownView = "pref_default_markdown_view"
 	keyHotkeys             = "pref_hotkeys"
 	keyPets                = "pref_pets"
 	keyCustomization       = "pref_customization"
 	defaultParkedTerminals = 6
+
+	MarkdownViewEditor  = "editor"
+	MarkdownViewPreview = "preview"
 )
+
+// normalizeMarkdownView maps unknown values to the editor view.
+func normalizeMarkdownView(v string) string {
+	if v == MarkdownViewPreview {
+		return MarkdownViewPreview
+	}
+	return MarkdownViewEditor
+}
 
 func defaultHotkeys() map[string]string {
 	return map[string]string{
@@ -143,13 +158,14 @@ func defaultCustomization() CustomizationState {
 
 func defaultPrefs() PrefsState {
 	return PrefsState{
-		DefaultNewAgent:   "none",
-		DisabledAgents:    []string{},
-		DisabledProviders: []string{},
-		AgentCmds:         map[string][]string{},
-		DefaultShell:      "",
-		ParkedTerminals:   defaultParkedTerminals,
-		Hotkeys:           defaultHotkeys(),
+		DefaultNewAgent:     "none",
+		DisabledAgents:      []string{},
+		DisabledProviders:   []string{},
+		AgentCmds:           map[string][]string{},
+		DefaultShell:        "",
+		ParkedTerminals:     defaultParkedTerminals,
+		DefaultMarkdownView: MarkdownViewEditor,
+		Hotkeys:             defaultHotkeys(),
 		Pets: PetsConfig{
 			Enabled:     false,
 			Roster:      []string{},
@@ -192,6 +208,9 @@ func GetPrefs(store *state.Store) PrefsState {
 		if n, err := strconv.Atoi(v); err == nil {
 			p.ParkedTerminals = n
 		}
+	}
+	if v, err := store.GetSetting(keyDefaultMarkdownView); err == nil && v != "" {
+		p.DefaultMarkdownView = normalizeMarkdownView(v)
 	}
 	if v, err := store.GetSetting(keyHotkeys); err == nil && v != "" {
 		var hk map[string]string
@@ -260,6 +279,9 @@ func SetPrefs(store *state.Store, p PrefsState) error {
 		return err
 	}
 	if err := store.SetSetting(keyParkedTerminals, strconv.Itoa(p.ParkedTerminals)); err != nil {
+		return err
+	}
+	if err := store.SetSetting(keyDefaultMarkdownView, normalizeMarkdownView(p.DefaultMarkdownView)); err != nil {
 		return err
 	}
 	hotkeysJSON, _ := json.Marshal(p.Hotkeys)
