@@ -51,9 +51,14 @@ type LoginImporter interface {
 	ImportLogin() (map[string]string, error)
 }
 
+// LocalLoginDetector is implemented by providers that can fall back to a CLI
+// login stored on this machine when an account has no configuration.
+type LocalLoginDetector interface {
+	HasLocalLogin() bool
+}
+
 var registry = make(map[string]QuotaProvider)
 
 func RegisterProvider(name string, provider QuotaProvider) {
 	registry[name] = provider
 }
-

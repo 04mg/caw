@@ -52,6 +52,8 @@ export interface QuotaAccountSettings {
 
 export interface QuotaProviderSettings {
   installed?: boolean
+  /** The provider's CLI is logged in on the server (e.g. Command Code's ~/.commandcode/auth.json). */
+  localLogin?: boolean
   accounts: QuotaAccountSettings[]
   defaultAccountId?: string
 }
@@ -144,7 +146,7 @@ const REQUIRED_CONFIG_KEYS: Record<QuotaProviderId, string[]> = {
   opencode: ['cookie', 'workspaceId'],
   ollama: ['cookie'],
   openrouter: ['apiKey'],
-  commandcode: ['cookie'],
+  commandcode: [],
   zed: ['cookie'],
 }
 
@@ -314,13 +316,19 @@ export function normalizeQuotaSettingsPayload(raw: unknown): { mode: QuotaSettin
           : value.installed === 'false' || value.installed === false
             ? false
             : undefined
+      const localLogin =
+        value.localLogin === 'true' || value.localLogin === true
+          ? true
+          : value.localLogin === 'false' || value.localLogin === false
+            ? false
+            : undefined
 
       if (accounts.length === 0) {
         const fallbackName = sanitizeAccountName(asString(value.accountName), DEFAULT_ACCOUNT_NAME)
         accounts = [{
           id: DEFAULT_ACCOUNT_ID,
           name: fallbackName,
-          config: extractConfig(value, ['installed', 'defaultAccountId', 'selectedAccountId', 'currentAccountId', 'accountName', 'accounts', 'accountsJson']),
+          config: extractConfig(value, ['installed', 'localLogin', 'defaultAccountId', 'selectedAccountId', 'currentAccountId', 'accountName', 'accounts', 'accountsJson']),
         }]
       }
 
@@ -332,6 +340,7 @@ export function normalizeQuotaSettingsPayload(raw: unknown): { mode: QuotaSettin
 
       providers[providerId] = {
         installed,
+        localLogin,
         accounts: normalizedAccounts,
         defaultAccountId,
       }
@@ -530,11 +539,15 @@ export function providerHasConfiguredAccount(
     return settings?.installed !== false
   }
   if (!settings) return false
+  if (settings.localLogin) return true
 
   return settings.accounts.some((account) => {
     const config = account.config || {}
     if (providerId === 'copilot') {
       return !!(config.token || config.accessToken || config.apiKey)
+    }
+    if (providerId === 'commandcode') {
+      return !!(config.apiKey || config.cookie)
     }
     return REQUIRED_CONFIG_KEYS[providerId].every((key) => !!config[key])
   })

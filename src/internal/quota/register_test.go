@@ -170,3 +170,33 @@ func TestServiceImportLogin(t *testing.T) {
 	}
 }
 
+
+type localLoginTestProvider struct{ loggedIn bool }
+
+func (localLoginTestProvider) GetQuotas(map[string]string) (*QuotaResponse, error) {
+	return &QuotaResponse{}, nil
+}
+
+func (p localLoginTestProvider) HasLocalLogin() bool { return p.loggedIn }
+
+func TestResolveQuotaAccountsUsesLocalLogin(t *testing.T) {
+	previous, hadPrevious := registry["quota-local-test"]
+	defer func() {
+		if hadPrevious {
+			registry["quota-local-test"] = previous
+		} else {
+			delete(registry, "quota-local-test")
+		}
+	}()
+
+	registry["quota-local-test"] = localLoginTestProvider{loggedIn: false}
+	if got := resolveQuotaAccounts("quota-local-test", nil); len(got) != 0 {
+		t.Fatalf("without local login got %d accounts, want 0", len(got))
+	}
+
+	registry["quota-local-test"] = localLoginTestProvider{loggedIn: true}
+	got := resolveQuotaAccounts("quota-local-test", nil)
+	if len(got) != 1 || got[0].Name != state.DefaultQuotaAccountName {
+		t.Fatalf("with local login got %+v, want one default account", got)
+	}
+}
