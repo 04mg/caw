@@ -8,11 +8,19 @@ export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.
 // Alt is held and event.key is not a plain ASCII letter/digit we fall back to
 // the physical key (event.code: KeyT, Digit1). On layouts where Alt keeps the
 // letter (Windows/Linux, AZERTY...) event.key is still used as-is.
+// Punctuation keys by physical position (US layout names), so Option+[ or
+// Option+/ record and match as "[" and "/" instead of “ or ÷.
+const CODE_PUNCTUATION: Record<string, string> = {
+  BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'",
+  Comma: ',', Period: '.', Slash: '/', Minus: '-', Equal: '=', Backquote: '`',
+}
+
 export function hotkeyKey(e: KeyboardEvent): string {
   if (e.key === ' ' || e.code === 'Space') return 'Space'
   if (e.altKey && !/^[A-Za-z0-9]$/.test(e.key)) {
     const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(e.code)
     if (m) return m[1] || m[2]
+    if (isMac && CODE_PUNCTUATION[e.code]) return CODE_PUNCTUATION[e.code]
   }
   return e.key.length === 1 ? e.key.toUpperCase() : e.key
 }
