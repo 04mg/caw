@@ -235,9 +235,9 @@ func mapCommandCodeUsage(credits *commandCodeCreditsResponse, sub *commandCodeSu
 	}
 	if pool > 0 {
 		res.Monthly = quota.Quota{
-			Used:      consumedFrom(remaining, pool),
-			Limit:     roundCredits(pool),
-			Unit:      "currency",
+			Used:      creditsPercent(consumedFrom(remaining, pool), pool),
+			Limit:     100,
+			Unit:      "percentage",
 			ResetTime: periodEnd,
 		}
 	}
