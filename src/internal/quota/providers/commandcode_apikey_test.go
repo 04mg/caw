@@ -166,8 +166,8 @@ func TestCommandCodeKnownPlanWithoutExtraCreditsHasNoDuplicateItem(t *testing.T)
 		CurrentPeriodStart string `json:"currentPeriodStart"`
 	}{PlanID: "individual-pro-v1", Status: "active"}}
 	res := mapCommandCodeUsage(credits, sub, &commandCodeUsageSummary{TotalCost: 58.5})
-	if res.Monthly.Limit != 80 || res.Monthly.Used != 58.5 {
-		t.Errorf("Monthly = %+v, want 58.5/80", res.Monthly)
+	if res.Monthly.Limit != 100 || res.Monthly.Used != 73.1 {
+		t.Errorf("Monthly = %+v, want 73.1%% (58.5 of 80)", res.Monthly)
 	}
 	if len(res.Groups) != 0 {
 		t.Errorf("Groups = %+v, want none (would duplicate Monthly)", res.Groups)
