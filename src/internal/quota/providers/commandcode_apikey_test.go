@@ -74,15 +74,15 @@ func TestCommandCodeQuotasFromLocalCLILogin(t *testing.T) {
 		t.Fatalf("GetQuotas: %v", err)
 	}
 
-	if res.FiveHour.Used != 1.23 || res.FiveHour.Limit != 4 || res.FiveHour.ResetTime != "2025-12-01T00:00:00Z" {
+	if res.FiveHour.Used != 30.9 || res.FiveHour.Limit != 100 || res.FiveHour.Unit != "percentage" || res.FiveHour.ResetTime != "2025-12-01T00:00:00Z" {
 		t.Errorf("FiveHour = %+v", res.FiveHour)
 	}
 	if res.Weekly.Limit != 0 {
 		t.Errorf("Weekly = %+v, want empty for untracked window", res.Weekly)
 	}
 	// Pro v1 plan: 80 monthly credits, 21.5 left, plus 5 purchased.
-	if res.Monthly.Limit != 85 || res.Monthly.Used != 58.5 || res.Monthly.ResetTime != "2026-12-01T00:00:00Z" {
-		t.Errorf("Monthly = %+v, want 58.5/85", res.Monthly)
+	if res.Monthly.Limit != 100 || res.Monthly.Used != 68.8 || res.Monthly.Unit != "percentage" || res.Monthly.ResetTime != "2026-12-01T00:00:00Z" {
+		t.Errorf("Monthly = %+v, want 68.8%% (58.5 of 85)", res.Monthly)
 	}
 	if len(res.Groups) != 1 || len(res.Groups[0].Items) != 2 {
 		t.Fatalf("Groups = %+v", res.Groups)
@@ -102,7 +102,7 @@ func TestCommandCodeImportedKeyFallsBackToLiveLogin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetQuotas with stale imported key: %v", err)
 	}
-	if res.Monthly.Limit != 85 {
+	if res.Monthly.Limit != 100 || res.Monthly.Used != 68.8 {
 		t.Errorf("Monthly = %+v", res.Monthly)
 	}
 }
@@ -135,8 +135,8 @@ func TestCommandCodeWithoutLoginOrConfig(t *testing.T) {
 func TestCommandCodeUnknownPlanUsesSpentPlusRemaining(t *testing.T) {
 	credits := &commandCodeCreditsResponse{Credits: commandCodeCredits{MonthlyCredits: 3, FreeCredits: 1}}
 	res := mapCommandCodeUsage(credits, &commandCodeSubscription{}, &commandCodeUsageSummary{TotalCost: 6})
-	if res.Monthly.Limit != 10 || res.Monthly.Used != 6 {
-		t.Errorf("Monthly = %+v, want 6/10", res.Monthly)
+	if res.Monthly.Limit != 100 || res.Monthly.Used != 60 {
+		t.Errorf("Monthly = %+v, want 60%% (6 of 10)", res.Monthly)
 	}
 }
 

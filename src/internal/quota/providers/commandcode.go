@@ -101,17 +101,17 @@ func (r *commandCodeCreditsResponse) window(name string) *commandCodeWindow {
 func applyCommandCodeWindows(res *quota.QuotaResponse, parsed *commandCodeCreditsResponse) {
 	if win := parsed.window("fiveHour"); win != nil {
 		res.FiveHour = quota.Quota{
-			Used:      roundUsed(win.Used),
-			Limit:     win.Cap,
-			Unit:      "currency",
+			Used:      creditsPercent(win.Used, win.Cap),
+			Limit:     100,
+			Unit:      "percentage",
 			ResetTime: commandCodeResetTime(win.ResetAt),
 		}
 	}
 	if win := parsed.window("weekly"); win != nil {
 		res.Weekly = quota.Quota{
-			Used:      roundUsed(win.Used),
-			Limit:     win.Cap,
-			Unit:      "currency",
+			Used:      creditsPercent(win.Used, win.Cap),
+			Limit:     100,
+			Unit:      "percentage",
 			ResetTime: commandCodeResetTime(win.ResetAt),
 		}
 	}
@@ -230,9 +230,9 @@ func fetchCommandCodeQuotasWithCookie(cookie string) (*quota.QuotaResponse, erro
 	}
 
 	res.Monthly = quota.Quota{
-		Used:  consumedFrom(parsed.Credits.MonthlyCredits, total),
-		Limit: roundCredits(total),
-		Unit:  "currency",
+		Used:  creditsPercent(consumedFrom(parsed.Credits.MonthlyCredits, total), total),
+		Limit: 100,
+		Unit:  "percentage",
 	}
 
 	res.Groups = []quota.QuotaGroup{
@@ -266,6 +266,16 @@ func fetchCommandCodeQuotasWithCookie(cookie string) (*quota.QuotaResponse, erro
 	}
 
 	return res, nil
+}
+
+// creditsPercent expresses used out of limit as a percentage with one
+// decimal, clamped to 0-100. The 5-hour, weekly and monthly limits are shown
+// as percentages (like the other providers) instead of raw dollar amounts.
+func creditsPercent(used, limit float64) float64 {
+	if limit <= 0 || used <= 0 {
+		return 0
+	}
+	return math.Round(math.Min(used/limit, 1)*1000) / 10
 }
 
 // consumedFrom returns the amount consumed out of a per-pool total given the
