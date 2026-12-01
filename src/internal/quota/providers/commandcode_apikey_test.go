@@ -156,3 +156,20 @@ func TestCommandCodePlanPrefixMatch(t *testing.T) {
 		t.Error("unknown plan matched")
 	}
 }
+
+func TestCommandCodeKnownPlanWithoutExtraCreditsHasNoDuplicateItem(t *testing.T) {
+	credits := &commandCodeCreditsResponse{Credits: commandCodeCredits{MonthlyCredits: 21.5}}
+	sub := &commandCodeSubscription{Data: &struct {
+		PlanID             string `json:"planId"`
+		Status             string `json:"status"`
+		CurrentPeriodEnd   string `json:"currentPeriodEnd"`
+		CurrentPeriodStart string `json:"currentPeriodStart"`
+	}{PlanID: "individual-pro-v1", Status: "active"}}
+	res := mapCommandCodeUsage(credits, sub, &commandCodeUsageSummary{TotalCost: 58.5})
+	if res.Monthly.Limit != 80 || res.Monthly.Used != 58.5 {
+		t.Errorf("Monthly = %+v, want 58.5/80", res.Monthly)
+	}
+	if len(res.Groups) != 0 {
+		t.Errorf("Groups = %+v, want none (would duplicate Monthly)", res.Groups)
+	}
+}
