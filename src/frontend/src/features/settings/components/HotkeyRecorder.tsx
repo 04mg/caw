@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 
+import { hotkeyKey, formatHotkey } from '@/hooks/hotkeyUtils'
+
 interface HotkeyRecorderProps {
   onSave: (combo: string) => void
   onCancel: () => void
@@ -30,8 +32,7 @@ export function HotkeyRecorder({ onSave, onCancel }: HotkeyRecorderProps) {
       if (e.shiftKey) parts.push('Shift')
       if (parts.length === 0) return
       if (!isModifierKey) {
-        const key = e.key === ' ' || e.code === 'Space' ? 'Space' : (e.key.length === 1 ? e.key.toUpperCase() : e.key)
-        parts.push(key)
+        parts.push(hotkeyKey(e))
       }
       const nextCombo = parts.join('+')
       setCombo(nextCombo)
@@ -56,7 +57,7 @@ export function HotkeyRecorder({ onSave, onCancel }: HotkeyRecorderProps) {
         completeCombo ? 'text-foreground cursor-pointer hover:bg-accent' : 'text-muted-foreground'
       }`}
     >
-      {combo || 'Press shortcut...'}
+      {combo ? formatHotkey(combo) : 'Press shortcut...'}
     </span>
   )
 }

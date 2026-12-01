@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 
+import { hotkeyKey } from './hotkeyUtils'
+
 type HotkeyMap = Record<string, () => void>
 
 export function useHotkeys(map: HotkeyMap) {
@@ -15,8 +17,7 @@ export function useHotkeys(map: HotkeyMap) {
       if (e.ctrlKey) parts.push('Ctrl')
       if (e.metaKey) parts.push('Meta')
       if (e.shiftKey) parts.push('Shift')
-      const key = e.key === ' ' || e.code === 'Space' ? 'Space' : (e.key.length === 1 ? e.key.toUpperCase() : e.key)
-      parts.push(key)
+      parts.push(hotkeyKey(e))
 
       const combo = parts.join('+')
       const fn = mapRef.current[combo]
