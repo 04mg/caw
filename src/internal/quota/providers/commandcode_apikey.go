@@ -235,15 +235,17 @@ func mapCommandCodeUsage(credits *commandCodeCreditsResponse, sub *commandCodeSu
 	}
 	if pool > 0 {
 		res.Monthly = quota.Quota{
-			Used:      consumedFrom(remaining, pool),
-			Limit:     roundCredits(pool),
-			Unit:      "currency",
+			Used:      creditsPercent(consumedFrom(remaining, pool), pool),
+			Limit:     100,
+			Unit:      "percentage",
 			ResetTime: periodEnd,
 		}
 	}
 
 	items := []quota.QuotaItem{}
-	if planKnown {
+	// With a known plan and no purchased/free credits the pool equals the plan
+	// pool, so this item would repeat the top-level Monthly quota exactly.
+	if planKnown && (purchased > 0 || free > 0) {
 		planPool := math.Max(planCredits, monthly)
 		items = append(items, quota.QuotaItem{
 			Name:      "monthly",
@@ -253,7 +255,7 @@ func mapCommandCodeUsage(credits *commandCodeCreditsResponse, sub *commandCodeSu
 			Unit:      "currency",
 			ResetTime: periodEnd,
 		})
-	} else if monthly > 0 {
+	} else if !planKnown && monthly > 0 {
 		items = append(items, quota.QuotaItem{
 			Name:        "monthly",
 			Label:       "Monthly Credits",
