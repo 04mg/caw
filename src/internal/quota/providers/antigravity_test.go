@@ -1,7 +1,13 @@
 package providers
 
 import (
+	"bytes"
 	"encoding/json"
+	"log"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -157,5 +163,30 @@ func TestQuotaSummaryResponseUnmarshalTopLevelGroups(t *testing.T) {
 	res := mapQuotaSummaryToResponse(summary)
 	if res.Weekly.Used != 15 {
 		t.Fatalf("res.Weekly.Used = %v, want 15", res.Weekly.Used)
+	}
+}
+
+func TestQueryAgyPortsDoesNotFallbackToHTTPOnTLSResponse(t *testing.T) {
+	var hits int
+	var errBuf bytes.Buffer
+
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.Error(w, `{"code":"unauthenticated","message":"unauthenticated: missing CSRF token"}`, http.StatusUnauthorized)
+	}))
+	srv.Config.ErrorLog = log.New(&errBuf, "", 0)
+	srv.StartTLS()
+	defer srv.Close()
+
+	port := srv.Listener.Addr().(*net.TCPAddr).Port
+	_, err := queryAgyPorts([]int{port})
+	if err == nil {
+		t.Fatal("expected error from 401 response, got nil")
+	}
+	if hits != 1 {
+		t.Fatalf("expected 1 HTTPS request, got %d", hits)
+	}
+	if strings.Contains(errBuf.String(), "TLS handshake error") {
+		t.Fatalf("unexpected TLS handshake error logged: %s", errBuf.String())
 	}
 }
