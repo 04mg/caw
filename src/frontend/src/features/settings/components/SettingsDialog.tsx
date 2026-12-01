@@ -36,6 +36,7 @@ import {
 } from '@/features/voice-mode/services/krokoAsr'
 import { SettingsItem } from './SettingsItem'
 import { HotkeyRecorder } from './HotkeyRecorder'
+import { formatHotkey } from '@/hooks/hotkeyUtils'
 import { SaveToast } from './SaveToast'
 import { PetsSettingsPanel } from './PetsSettingsPanel'
 import cawLogoSvg from '@/assets/app-logo.svg'
@@ -1269,7 +1270,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                               setHotkeyError('')
                             }}
                           >
-                            {current}
+                            {formatHotkey(current)}
                           </span>
                         )}
                         {current !== DEFAULT_HOTKEYS[action] && !isRecording && (
