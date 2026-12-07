@@ -3,6 +3,7 @@
 package providers
 
 import (
+	"bytes"
 	"fmt"
 	"syscall"
 	"unsafe"
@@ -44,7 +45,7 @@ func readAgyKeyringToken() ([]byte, error) {
 		0,
 		uintptr(unsafe.Pointer(&cred)),
 	)
-	if r1 == 0 {
+	if r1 == 0 || cred == nil {
 		return nil, fmt.Errorf("CredReadW(gemini:antigravity): %w", callErr)
 	}
 	defer procCredFree.Call(uintptr(unsafe.Pointer(cred)))
@@ -56,5 +57,9 @@ func readAgyKeyringToken() ([]byte, error) {
 	raw := unsafe.Slice(cred.CredentialBlob, cred.CredentialBlobSize)
 	out := make([]byte, len(raw))
 	copy(out, raw)
-	return out, nil
+	trimmed := bytes.TrimSpace(out)
+	if len(trimmed) == 0 {
+		return nil, fmt.Errorf("empty credential blob for gemini:antigravity")
+	}
+	return trimmed, nil
 }

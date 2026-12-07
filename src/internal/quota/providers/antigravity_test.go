@@ -180,6 +180,7 @@ func TestQueryAgyPortsDoesNotFallbackToHTTPOnTLSResponse(t *testing.T) {
 
 	port := srv.Listener.Addr().(*net.TCPAddr).Port
 	_, err := queryAgyPorts([]int{port})
+	srv.Close()
 	if err == nil {
 		t.Fatal("expected error from 401 response, got nil")
 	}

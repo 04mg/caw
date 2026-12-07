@@ -76,17 +76,17 @@ func init() {
 }
 
 func (p *AntigravityProvider) ImportLogin() (map[string]string, error) {
-	t, err := readAgyStoredToken()
+	raw, err := readAgyStoredTokenRaw()
 	if err != nil {
+		return nil, fmt.Errorf("no active Antigravity login found (checked OS keyring and ~/.gemini/antigravity-cli/antigravity-oauth-token); log in with Antigravity in your terminal first")
+	}
+	var t agyStoredToken
+	if err := json.Unmarshal(raw, &t); err != nil {
 		return nil, fmt.Errorf("no active Antigravity login found (checked OS keyring and ~/.gemini/antigravity-cli/antigravity-oauth-token); log in with Antigravity in your terminal first")
 	}
 	best := t.bestToken()
 	if best == "" {
-		return nil, fmt.Errorf("no valid token found in Antigravity credential file; log in with Antigravity in your terminal first")
-	}
-	raw, err := readAgyStoredTokenRaw()
-	if err != nil {
-		raw = []byte("{}")
+		return nil, fmt.Errorf("no valid token found in Antigravity credentials; log in with Antigravity in your terminal first")
 	}
 	return map[string]string{
 		"credentialsJson": string(raw),
@@ -208,7 +208,7 @@ func agyTokenPath() (string, error) {
 
 func readAgyStoredTokenRaw() ([]byte, error) {
 	if path, err := agyTokenPath(); err == nil {
-		if data, err := os.ReadFile(path); err == nil {
+		if data, err := os.ReadFile(path); err == nil && len(bytes.TrimSpace(data)) > 0 {
 			return data, nil
 		}
 	}
