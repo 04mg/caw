@@ -191,3 +191,55 @@ func TestQueryAgyPortsDoesNotFallbackToHTTPOnTLSResponse(t *testing.T) {
 		t.Fatalf("unexpected TLS handshake error logged: %s", errBuf.String())
 	}
 }
+
+func TestFetchUserQuotaSummaryAPIPrefersPrimaryAndFallsBack(t *testing.T) {
+	orig := antigravityCloudBaseURLs
+	t.Cleanup(func() { antigravityCloudBaseURLs = orig })
+
+	var primaryHits, fallbackHits int
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		primaryHits++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-weekly","remainingFraction":0.95}]}]}`))
+	}))
+	defer primary.Close()
+
+	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fallbackHits++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-weekly","remainingFraction":0.50}]}]}`))
+	}))
+	defer fallback.Close()
+
+	antigravityCloudBaseURLs = []string{primary.URL, fallback.URL}
+	summary, err := fetchUserQuotaSummaryAPI("ya29.test-token")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if primaryHits != 1 || fallbackHits != 0 {
+		t.Fatalf("expected primaryHits=1, fallbackHits=0; got %d, %d", primaryHits, fallbackHits)
+	}
+	res := mapQuotaSummaryToResponse(summary)
+	if res.Weekly.Used != 5 {
+		t.Fatalf("res.Weekly.Used = %v, want 5", res.Weekly.Used)
+	}
+
+	// Now verify fallback when primary returns an error status.
+	primaryFail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer primaryFail.Close()
+
+	antigravityCloudBaseURLs = []string{primaryFail.URL, fallback.URL}
+	summary, err = fetchUserQuotaSummaryAPI("ya29.test-token")
+	if err != nil {
+		t.Fatalf("unexpected fallback error: %v", err)
+	}
+	if fallbackHits != 1 {
+		t.Fatalf("expected fallbackHits=1, got %d", fallbackHits)
+	}
+	res = mapQuotaSummaryToResponse(summary)
+	if res.Weekly.Used != 50 {
+		t.Fatalf("res.Weekly.Used = %v, want 50", res.Weekly.Used)
+	}
+}
