@@ -76,17 +76,17 @@ func init() {
 }
 
 func (p *AntigravityProvider) ImportLogin() (map[string]string, error) {
-	t, err := readAgyStoredToken()
+	raw, err := readAgyStoredTokenRaw()
 	if err != nil {
-		return nil, fmt.Errorf("no active Antigravity login found on disk (~/.gemini/antigravity-cli/antigravity-oauth-token); log in with Antigravity in your terminal first")
+		return nil, fmt.Errorf("no active Antigravity login found (checked OS keyring and ~/.gemini/antigravity-cli/antigravity-oauth-token); log in with Antigravity in your terminal first")
+	}
+	var t agyStoredToken
+	if err := json.Unmarshal(raw, &t); err != nil {
+		return nil, fmt.Errorf("no active Antigravity login found (checked OS keyring and ~/.gemini/antigravity-cli/antigravity-oauth-token); log in with Antigravity in your terminal first")
 	}
 	best := t.bestToken()
 	if best == "" {
-		return nil, fmt.Errorf("no valid token found in Antigravity credential file; log in with Antigravity in your terminal first")
-	}
-	raw, err := readAgyStoredTokenRaw()
-	if err != nil {
-		raw = []byte("{}")
+		return nil, fmt.Errorf("no valid token found in Antigravity credentials; log in with Antigravity in your terminal first")
 	}
 	return map[string]string{
 		"credentialsJson": string(raw),
@@ -104,8 +104,14 @@ func (p *AntigravityProvider) GetQuotas(config map[string]string) (*quota.QuotaR
 		return fetchQuotaFromExplicitCredentials(config)
 	}
 
-	// 1. Try to find an already running agy process (user-opened or our background one).
-	// A running instance exposes the richest quota data via its local endpoint.
+	// 1. Query the Google Cloud quota API directly with OAuth credentials read
+	// from the OS keyring / disk (written by the agy CLI at login time).
+	// This avoids probing a running agy TUI's local ports or spawning a process.
+	if res, err := fetchQuotaFromStoredCredentials(config); err == nil {
+		return res, nil
+	}
+
+	// 2. Fallback: try to find an already running agy process.
 	pids, err := findAgyPids()
 	if err == nil && len(pids) > 0 {
 		ports, err := findPortsForPids(pids)
@@ -114,13 +120,6 @@ func (p *AntigravityProvider) GetQuotas(config map[string]string) (*quota.QuotaR
 				return res, nil
 			}
 		}
-	}
-
-	// 2. Query the Google Cloud quota API directly with OAuth credentials read
-	// from disk (written by the agy CLI at login time) or a manually configured
-	// apiKey. This avoids spawning an agy process entirely.
-	if res, err := fetchQuotaFromStoredCredentials(config); err == nil {
-		return res, nil
 	}
 
 	// 3. Last resort: spawn a temporary background instance for this query.
@@ -208,11 +207,12 @@ func agyTokenPath() (string, error) {
 }
 
 func readAgyStoredTokenRaw() ([]byte, error) {
-	path, err := agyTokenPath()
-	if err != nil {
-		return nil, err
+	if path, err := agyTokenPath(); err == nil {
+		if data, err := os.ReadFile(path); err == nil && len(bytes.TrimSpace(data)) > 0 {
+			return data, nil
+		}
 	}
-	return os.ReadFile(path)
+	return readAgyKeyringToken()
 }
 
 func readAgyStoredToken() (*agyStoredToken, error) {
@@ -615,6 +615,12 @@ func queryAgyPorts(ports []int) (*quota.QuotaResponse, error) {
 
 			if resp.StatusCode != http.StatusOK {
 				lastErr = fmt.Errorf("status %d: %s", resp.StatusCode, string(body))
+				// If HTTPS succeeded at the TLS/HTTP layer (e.g. 401 missing CSRF),
+				// do not fall back to plain HTTP on the same port, which triggers
+				// "client sent an HTTP request to an HTTPS server" on the server's stderr.
+				if scheme == "https" {
+					break
+				}
 				continue
 			}
 
