@@ -338,29 +338,54 @@ func fetchQuotaViaOAuth(token string) (*quota.QuotaResponse, error) {
 	}, nil
 }
 
-func fetchUserQuotaSummaryAPI(accessToken string) (*QuotaSummary, error) {
-	req, err := http.NewRequest("POST", "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary", strings.NewReader("{}"))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "antigravity/1.11.9 windows/amd64")
+var antigravityCloudBaseURLs = []string{
+	"https://daily-cloudcode-pa.googleapis.com",
+	"https://cloudcode-pa.googleapis.com",
+}
 
+func postAntigravityCloudJSON(accessToken, rpcMethod string, dst any) error {
 	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
+	var lastErr error
+	for _, baseURL := range antigravityCloudBaseURLs {
+		req, err := http.NewRequest("POST", baseURL+"/v1internal:"+rpcMethod, strings.NewReader("{}"))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		req.Header.Set("Authorization", "Bearer "+accessToken)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("User-Agent", "antigravity/1.11.9 windows/amd64")
 
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(body))
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, readErr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if readErr != nil {
+			lastErr = readErr
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			lastErr = fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(body))
+			continue
+		}
+		if err := json.Unmarshal(body, dst); err != nil {
+			lastErr = fmt.Errorf("failed to decode response: %w", err)
+			continue
+		}
+		return nil
 	}
+	if lastErr != nil {
+		return lastErr
+	}
+	return fmt.Errorf("no antigravity cloud endpoints configured")
+}
 
+func fetchUserQuotaSummaryAPI(accessToken string) (*QuotaSummary, error) {
 	var qResp QuotaSummaryResponse
-	if err := json.NewDecoder(resp.Body).Decode(&qResp); err != nil {
+	if err := postAntigravityCloudJSON(accessToken, "retrieveUserQuotaSummary", &qResp); err != nil {
 		return nil, err
 	}
 
@@ -740,33 +765,10 @@ func getAccessToken(token string) (string, error) {
 }
 
 func fetchAvailableModels(accessToken string) (*GoogleAvailableModelsResponse, error) {
-	// The endpoint rejects any request body fields; an empty JSON object is
-	// the expected payload. It also requires an Antigravity User-Agent.
-	req, err := http.NewRequest("POST", "https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels", strings.NewReader("{}"))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "antigravity/1.11.9 windows/amd64")
-
-	client := &http.Client{}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(body))
-	}
-
 	var respData GoogleAvailableModelsResponse
-	if err := json.NewDecoder(resp.Body).Decode(&respData); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
+	if err := postAntigravityCloudJSON(accessToken, "fetchAvailableModels", &respData); err != nil {
+		return nil, err
 	}
-
 	return &respData, nil
 }
 
