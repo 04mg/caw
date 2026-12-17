@@ -1,7 +1,20 @@
 import { test, expect } from '@playwright/test'
-import { waitForAppReady, openControlCenter, closeControlCenter, launchTerminal } from '../../fixtures/terminal'
+import { waitForAppReady, openControlCenter, closeControlCenter, launchTerminal, setWorkspace } from '../../fixtures/terminal'
+
+import { createTempGitRepo, cleanupWorkspace } from '../../fixtures/workspace'
 
 test.describe('Control Center close focus', () => {
+  let workspace: string
+
+  test.beforeEach(async ({ baseURL }) => {
+    workspace = createTempGitRepo()
+    await setWorkspace(baseURL!, workspace)
+  })
+
+  test.afterEach(() => {
+    cleanupWorkspace(workspace)
+  })
+
   test('closing Command Center blurs the button and returns focus to the terminal', async ({ page }) => {
     test.setTimeout(120_000)
     await waitForAppReady(page)
