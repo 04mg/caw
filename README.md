@@ -27,7 +27,7 @@
 
 ### Run Agents in the Browser
 
-Launch Claude Code, Codex CLI, GitHub Copilot, OpenCode, Antigravity, Command Code, Pi, Oh My Pi, or Hermes side-by-side — Caw auto-detects which agents are installed and spins up a terminal pane for each.
+Launch Claude Code, Codex CLI, GitHub Copilot, OpenCode, Antigravity, Command Code, Pi, Oh My Pi, Hermes, or Freebuff side-by-side — Caw auto-detects which agents are installed and spins up a terminal pane for each.
 
 </td>
 <td width="50%">
@@ -124,6 +124,8 @@ Caw launches any CLI coding agent that runs in a terminal. These are detected on
   <img src="assets/icons/hermes.svg" width="18" alt="Hermes" /> <b>Hermes</b> <br>
   <img src="assets/icons/fx.svg" width="18" alt="Fx" /> <b>Fx</b>
 </p>
+
+Also detected when installed: **Freebuff** (`freebuff --continue`).
 
 ### Usage quota providers
 
