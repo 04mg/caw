@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test'
-import { waitForAppReady, openControlCenter, closeControlCenter, launchTerminal, focusTerminal } from '../../fixtures/terminal'
+import { waitForAppReady, openControlCenter, closeControlCenter, launchTerminal } from '../../fixtures/terminal'
 
 test.describe('Control Center close focus', () => {
-  test('closing Command Center blurs the button and returns focus to the terminal', async ({ page, baseURL }) => {
+  test('closing Command Center blurs the button and returns focus to the terminal', async ({ page }) => {
     test.setTimeout(120_000)
     await waitForAppReady(page)
 
@@ -15,7 +15,6 @@ test.describe('Control Center close focus', () => {
     await expect(panel).toBeVisible({ timeout: 30_000 })
     const textarea = panel.locator('.xterm-helper-textarea')
     await textarea.focus()
-    await focusTerminal(page, await panel.getAttribute('data-testid') || '')
     await page.waitForTimeout(500)
 
     // Open the Control Center — focus moves to the board/button.
