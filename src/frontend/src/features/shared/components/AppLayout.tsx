@@ -31,9 +31,10 @@ import { TabGroupTree } from '@/features/workspaces/components/TabGroupTree'
 import { ensureTabGroups, findGroupById, collectGroups, collectTabIds, moveTabToGroup, removeTabFromTree, splitGroup, getTopRightGroupId, findGroupWithTab } from '@/features/workspaces/utils/tabGroups'
 import { destroyTerminal, releaseTerminal, setOnTerminalExit, sendTerminalInput, isTerminalExited } from '@/features/terminal/services/terminalRegistry'
 import { useHotkeys } from '@/hooks/useHotkeys'
-import { Folder, Menu, Plus, SquareTerminal, GitBranch, FileCode, Terminal, Settings, PanelLeft, PanelRight, X } from 'lucide-react'
+import { Folder, Menu, Plus, SquareTerminal, GitBranch, FileCode, Terminal, Settings, PanelLeft, PanelRight, X, Bell } from 'lucide-react'
 import { Button } from '@/components/button'
 import { FolderSidebar } from '@/features/explorer/components/FolderSidebar'
+import { EventsPanel } from '@/features/events/components/EventsPanel'
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog'
 import { CommandPalette } from '@/features/command-palette/components/CommandPalette'
 import { StatusBar } from '@/features/status-bar/components/StatusBar'
@@ -126,6 +127,9 @@ export function AppLayout() {
 
   const [folderSidebarCollapsed, setFolderSidebarCollapsed] = useState(
     () => localStorage.getItem('caw:folderSidebarCollapsed') !== '0',
+  )
+  const [rightSidebarView, setRightSidebarView] = useState<'files' | 'events'>(
+    () => localStorage.getItem('caw:rightSidebarView') === 'events' ? 'events' : 'files',
   )
   const [searchPanelOpen, setSearchPanelOpen] = useState(false)
   const [searchPanelMode, setSearchPanelMode] = useState<'find' | 'replace'>('find')
@@ -584,6 +588,8 @@ export function AppLayout() {
 
 
   const toggleFolderSidebar = useCallback(() => {
+    setRightSidebarView('files')
+    localStorage.setItem('caw:rightSidebarView', 'files')
     setFolderSidebarCollapsed((v) => {
       const next = !v
       localStorage.setItem('caw:folderSidebarCollapsed', next ? '1' : '0')
@@ -591,7 +597,21 @@ export function AppLayout() {
     })
   }, [])
 
+  const showRightSidebar = useCallback((view: 'files' | 'events') => {
+    if (!folderSidebarCollapsed && rightSidebarView === view) {
+      setFolderSidebarCollapsed(true)
+      localStorage.setItem('caw:folderSidebarCollapsed', '1')
+      return
+    }
+    setRightSidebarView(view)
+    localStorage.setItem('caw:rightSidebarView', view)
+    setFolderSidebarCollapsed(false)
+    localStorage.setItem('caw:folderSidebarCollapsed', '0')
+  }, [folderSidebarCollapsed, rightSidebarView])
+
   const openSearch = useCallback((mode: 'find' | 'replace') => {
+    setRightSidebarView('files')
+    localStorage.setItem('caw:rightSidebarView', 'files')
     setFolderSidebarCollapsed((v) => {
       if (v) {
         localStorage.setItem('caw:folderSidebarCollapsed', '0')
@@ -1972,9 +1992,24 @@ export function AppLayout() {
             </div>
 
             {activeWorkspace ? (
-              <Button variant="ghost" size="icon" className="animate-none" onClick={() => { setWorkspacesDrawerOpen(false); setExplorerDrawerOpen(true) }}>
-                <Folder className="h-5 w-5" />
-              </Button>
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="animate-none"
+                  onClick={() => { setWorkspacesDrawerOpen(false); setRightSidebarView('events'); setExplorerDrawerOpen(true) }}
+                >
+                  <Bell className="h-5 w-5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="animate-none"
+                  onClick={() => { setWorkspacesDrawerOpen(false); setRightSidebarView('files'); setExplorerDrawerOpen(true) }}
+                >
+                  <Folder className="h-5 w-5" />
+                </Button>
+              </div>
             ) : (
               <div className="w-9" />
             )}
@@ -2014,6 +2049,14 @@ export function AppLayout() {
           <div className={`fixed inset-0 z-50 ${explorerDrawerOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
             <div className={`absolute inset-0 bg-black/60 backdrop-blur-md transition-opacity duration-200 ${explorerDrawerOpen ? 'opacity-100' : 'opacity-0'}`} onClick={() => setExplorerDrawerOpen(false)} />
             <div className={`absolute top-0 bottom-0 right-0 w-[80%] max-w-[320px] bg-background border-l border-border transition-transform duration-300 ease-out ${explorerDrawerOpen ? 'translate-x-0 delay-150' : 'translate-x-full'}`}>
+              {rightSidebarView === 'events' ? (
+                <EventsPanel
+                  workspacePath={currentWorkspacePath}
+                  isRight={true}
+                  onShowFiles={() => setRightSidebarView('files')}
+                  onClose={() => setExplorerDrawerOpen(false)}
+                />
+              ) : (
               <FolderSidebar
                 workspacePath={currentWorkspacePath}
                 mainWorkspacePath={activeWorkspace?.path || ''}
@@ -2026,6 +2069,7 @@ export function AppLayout() {
                 gitIgnored={gitIgnored}
                 onRefresh={fetchGitStatus}
                 onClose={() => setExplorerDrawerOpen(false)}
+                onShowEvents={() => setRightSidebarView('events')}
                 copyToWorktrees={activeWorkspace?.copyToWorktrees}
                 onToggleCopyToWorktrees={toggleCopyToWorktrees}
                 searchPanelOpen={searchPanelOpen}
@@ -2033,6 +2077,7 @@ export function AppLayout() {
                 onCloseSearchPanel={() => setSearchPanelOpen(false)}
                 isRight={true}
               />
+              )}
             </div>
           </div>
 
@@ -2248,6 +2293,7 @@ export function AppLayout() {
                             onOpenFile={openFileInWorkspace}
                             onOpenSettings={() => setSettingsOpen(true)}
                             onToggleFolderSidebar={toggleFolderSidebar}
+                            onToggleEventsSidebar={() => showRightSidebar('events')}
                           />
                         )
                       })()}
@@ -2309,6 +2355,21 @@ export function AppLayout() {
                               </Button>
                             </div>
                           )}
+
+                          {/* Events Button */}
+                          {folderSidebarCollapsed && explorerSidebarOnRight && (
+                            <div className="group flex items-center justify-center h-full select-none" style={{ width: 36 }}>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-5 w-5 shrink-0 text-muted-foreground hover:text-foreground animate-none"
+                                onClick={() => showRightSidebar('events')}
+                                title="Agent Events"
+                              >
+                                <Bell className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       </div>
                       <div className="flex-1 min-h-0 relative flex flex-col">
@@ -2332,21 +2393,31 @@ export function AppLayout() {
                     and renders null content when hidden. */}
                 <div className="h-full w-full min-w-0 min-h-0">
                   {activeWorkspace && !folderSidebarCollapsed ? (
-                    <FolderSidebar
-                      workspacePath={currentWorkspacePath}
-                      mainWorkspacePath={activeWorkspace.path || ''}
-                      onOpenFile={openFileInWorkspace}
-                      gitStatuses={gitStatuses}
-                      gitIgnored={gitIgnored}
-                      onRefresh={fetchGitStatus}
-                      onClose={() => setFolderSidebarCollapsed(true)}
-                      copyToWorktrees={activeWorkspace.copyToWorktrees}
-                      onToggleCopyToWorktrees={toggleCopyToWorktrees}
-                      searchPanelOpen={searchPanelOpen}
-                      searchPanelMode={searchPanelMode}
-                      onCloseSearchPanel={() => setSearchPanelOpen(false)}
-                      isRight={explorerSidebarOnRight}
-                    />
+                    rightSidebarView === 'events' ? (
+                      <EventsPanel
+                        workspacePath={currentWorkspacePath}
+                        onClose={() => setFolderSidebarCollapsed(true)}
+                        onShowFiles={() => { setRightSidebarView('files'); localStorage.setItem('caw:rightSidebarView', 'files') }}
+                        isRight={explorerSidebarOnRight}
+                      />
+                    ) : (
+                      <FolderSidebar
+                        workspacePath={currentWorkspacePath}
+                        mainWorkspacePath={activeWorkspace.path || ''}
+                        onOpenFile={openFileInWorkspace}
+                        gitStatuses={gitStatuses}
+                        gitIgnored={gitIgnored}
+                        onRefresh={fetchGitStatus}
+                        onClose={() => setFolderSidebarCollapsed(true)}
+                        onShowEvents={() => showRightSidebar('events')}
+                        copyToWorktrees={activeWorkspace.copyToWorktrees}
+                        onToggleCopyToWorktrees={toggleCopyToWorktrees}
+                        searchPanelOpen={searchPanelOpen}
+                        searchPanelMode={searchPanelMode}
+                        onCloseSearchPanel={() => setSearchPanelOpen(false)}
+                        isRight={explorerSidebarOnRight}
+                      />
+                    )
                   ) : null}
                 </div>
               </SplitLayout>

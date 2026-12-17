@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react'
 import {
   RefreshCw, FileCode, FolderPlus, Upload, Pencil, Copy, CopyPlus, CopyCheck,
-  ClipboardPaste, Download, Trash2, PanelLeftClose, PanelRightClose, Loader2
+  ClipboardPaste, Download, Trash2, PanelLeftClose, PanelRightClose, Loader2, Bell
 } from 'lucide-react'
 import { ScrollArea } from '@/components/scroll-area'
 import { Button } from '@/components/button'
@@ -25,6 +25,7 @@ interface FolderSidebarProps {
   noHeader?: boolean
   mainWorkspacePath?: string
   onClose?: () => void
+  onShowEvents?: () => void
   copyToWorktrees?: string[]
   onToggleCopyToWorktrees?: (paths: string[]) => void
   searchPanelOpen?: boolean
@@ -54,6 +55,7 @@ export function FolderSidebar({
   noHeader,
   mainWorkspacePath,
   onClose,
+  onShowEvents,
   copyToWorktrees,
   onToggleCopyToWorktrees,
   searchPanelOpen,
@@ -611,6 +613,17 @@ export function FolderSidebar({
           <span className="flex-1 text-xs font-medium text-muted-foreground truncate">
             Explorer
           </span>
+          {onShowEvents && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-5 w-5 hover:text-foreground"
+              onClick={onShowEvents}
+              title="Agent Events"
+            >
+              <Bell className="h-3 w-3" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"

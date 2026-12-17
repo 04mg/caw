@@ -493,6 +493,42 @@ func (h *Handler) ReplaceInFiles(w http.ResponseWriter, r *http.Request) {
 	httpx.RespondJSON(w, resp)
 }
 
+func (h *Handler) EventsList(w http.ResponseWriter, r *http.Request) {
+	events, err := h.svc.ListEvents(r.URL.Query().Get("path"))
+	if err != nil {
+		httpx.RespondBadRequest(w, err.Error())
+		return
+	}
+	httpx.RespondJSON(w, events)
+}
+
+func (h *Handler) EventAppend(w http.ResponseWriter, r *http.Request) {
+	var req AppendEventRequest
+	if !httpx.BindRequest(w, r, &req) {
+		return
+	}
+	ev, err := h.svc.AppendEvent(req)
+	if err != nil {
+		httpx.RespondBadRequest(w, err.Error())
+		return
+	}
+	httpx.RespondJSON(w, ev)
+}
+
+func (h *Handler) EventsClear(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path string `json:"path"`
+	}
+	if !httpx.BindRequest(w, r, &req) {
+		return
+	}
+	if err := h.svc.ClearEvents(req.Path); err != nil {
+		httpx.RespondBadRequest(w, err.Error())
+		return
+	}
+	httpx.RespondJSON(w, statusResponse{Status: "ok"})
+}
+
 func Register(mux *http.ServeMux) {
 	h := NewHandler(NewService())
 	mux.HandleFunc("GET /workspaces/details", h.OpenDir)
@@ -508,4 +544,7 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /workspaces/history", h.History)
 	mux.HandleFunc("POST /workspaces/search", h.SearchContent)
 	mux.HandleFunc("POST /workspaces/replace", h.ReplaceInFiles)
+	mux.HandleFunc("GET /workspaces/events", h.EventsList)
+	mux.HandleFunc("POST /workspaces/events", h.EventAppend)
+	mux.HandleFunc("DELETE /workspaces/events", h.EventsClear)
 }

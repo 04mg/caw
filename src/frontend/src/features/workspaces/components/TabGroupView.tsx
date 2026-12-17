@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { Settings, Folder, PanelLeft, PanelRight } from 'lucide-react'
+import { Settings, Folder, PanelLeft, PanelRight, Bell } from 'lucide-react'
 import { Button } from '@/components/button'
 import { DraggableTabBar } from './DraggableTabBar'
 import { TerminalGrid } from '@/features/terminal/components/TerminalGrid'
@@ -42,6 +42,7 @@ interface TabGroupViewProps {
   onOpenFile?: (filePath: string, line?: number, column?: number) => void
   onOpenSettings?: () => void
   onToggleFolderSidebar?: () => void
+  onToggleEventsSidebar?: () => void
 }
 
 export function TabGroupView({
@@ -72,6 +73,7 @@ export function TabGroupView({
   onOpenFile,
   onOpenSettings,
   onToggleFolderSidebar,
+  onToggleEventsSidebar,
 }: TabGroupViewProps): ReactNode {
   const [activeZone, setActiveZone] = useState<'left' | 'right' | 'top' | 'bottom' | 'center' | null>(null)
   const statuses = useAgentStatuses()
@@ -170,6 +172,19 @@ export function TabGroupView({
             </Button>
           </div>
         )}
+        {isTopRightGroup && folderSidebarCollapsed && !folderSidebarOnRight && onToggleEventsSidebar && (
+          <div className="group flex items-center justify-center h-full shrink-0 border-r border-border bg-background select-none" style={{ width: 36 }}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-5 w-5 shrink-0 text-muted-foreground hover:text-foreground animate-none"
+              onClick={onToggleEventsSidebar}
+              title="Agent Events"
+            >
+              <Bell className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        )}
         <div className="flex flex-1 overflow-x-auto h-full scrollbar-none">
           <DraggableTabBar
             tabs={groupTabs}
@@ -210,6 +225,21 @@ export function TabGroupView({
                 >
                   <Folder className="h-3.5 w-3.5 group-hover:hidden" />
                   <PanelRight className="h-3.5 w-3.5 hidden group-hover:block" />
+                </Button>
+              </div>
+            )}
+
+            {/* Events Button */}
+            {folderSidebarCollapsed && folderSidebarOnRight && onToggleEventsSidebar && (
+              <div className="group flex items-center justify-center h-full select-none" style={{ width: 36 }}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-5 w-5 shrink-0 text-muted-foreground hover:text-foreground animate-none"
+                  onClick={onToggleEventsSidebar}
+                  title="Agent Events"
+                >
+                  <Bell className="h-3.5 w-3.5" />
                 </Button>
               </div>
             )}

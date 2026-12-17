@@ -38,6 +38,7 @@ interface TabGroupTreeProps {
   onOpenFile?: (filePath: string, line?: number, column?: number) => void
   onOpenSettings?: () => void
   onToggleFolderSidebar?: () => void
+  onToggleEventsSidebar?: () => void
 }
 
 export function TabGroupTree({
@@ -69,6 +70,7 @@ export function TabGroupTree({
   onOpenFile,
   onOpenSettings,
   onToggleFolderSidebar,
+  onToggleEventsSidebar,
 }: TabGroupTreeProps): ReactNode {
   if (node.type === 'group') {
     return (
@@ -100,6 +102,7 @@ export function TabGroupTree({
         onOpenFile={onOpenFile}
         onOpenSettings={onOpenSettings}
         onToggleFolderSidebar={onToggleFolderSidebar}
+        onToggleEventsSidebar={onToggleEventsSidebar}
       />
     )
   }
@@ -151,6 +154,7 @@ export function TabGroupTree({
             onOpenFile={onOpenFile}
             onOpenSettings={onOpenSettings}
             onToggleFolderSidebar={onToggleFolderSidebar}
+            onToggleEventsSidebar={onToggleEventsSidebar}
           />
         )
       })}
