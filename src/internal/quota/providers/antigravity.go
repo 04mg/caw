@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	ptylib "github.com/aymanbagabas/go-pty"
 	"github.com/04mg/caw/internal/quota"
+	ptylib "github.com/aymanbagabas/go-pty"
 )
 
 type GoogleModelQuota struct {
@@ -47,17 +47,17 @@ type QuotaSummaryGroup struct {
 }
 
 type QuotaSummary struct {
-	Description string               `json:"description"`
-	Groups      []QuotaSummaryGroup  `json:"groups"`
+	Description string              `json:"description"`
+	Groups      []QuotaSummaryGroup `json:"groups"`
 }
 
 type QuotaSummaryResponse struct {
-	Code         interface{}          `json:"code"`
-	Message      string               `json:"message"`
-	QuotaSummary *QuotaSummary        `json:"quotaSummary"`
-	Response     *QuotaSummary        `json:"response"`
-	Groups       []QuotaSummaryGroup  `json:"groups"`
-	Description  string               `json:"description"`
+	Code         interface{}         `json:"code"`
+	Message      string              `json:"message"`
+	QuotaSummary *QuotaSummary       `json:"quotaSummary"`
+	Response     *QuotaSummary       `json:"response"`
+	Groups       []QuotaSummaryGroup `json:"groups"`
+	Description  string              `json:"description"`
 }
 
 type AntigravityProvider struct{}
@@ -343,8 +343,8 @@ var antigravityCloudBaseURLs = []string{
 	"https://cloudcode-pa.googleapis.com",
 }
 
-func postAntigravityCloudJSON(accessToken, rpcMethod string, dst any) error {
-	client := &http.Client{Timeout: 10 * time.Second}
+func postAntigravityCloudJSON[T any](accessToken, rpcMethod string, dst *T, valid func(T) bool) error {
+	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	var lastErr error
 	for _, baseURL := range antigravityCloudBaseURLs {
 		req, err := http.NewRequest("POST", baseURL+"/v1internal:"+rpcMethod, strings.NewReader("{}"))
@@ -361,20 +361,25 @@ func postAntigravityCloudJSON(accessToken, rpcMethod string, dst any) error {
 			lastErr = err
 			continue
 		}
-		body, readErr := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			lastErr = fmt.Errorf("%s returned status %d", rpcMethod, resp.StatusCode)
+			continue
+		}
+		const maxBody = 8 << 20
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 		resp.Body.Close()
 		if readErr != nil {
 			lastErr = readErr
 			continue
 		}
-		if resp.StatusCode != http.StatusOK {
-			lastErr = fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(body))
+		// A failed decode can partially populate maps. Never reuse them on retry.
+		var result T
+		if len(body) > maxBody || json.Unmarshal(body, &result) != nil || !valid(result) {
+			lastErr = fmt.Errorf("invalid %s response", rpcMethod)
 			continue
 		}
-		if err := json.Unmarshal(body, dst); err != nil {
-			lastErr = fmt.Errorf("failed to decode response: %w", err)
-			continue
-		}
+		*dst = result
 		return nil
 	}
 	if lastErr != nil {
@@ -385,7 +390,9 @@ func postAntigravityCloudJSON(accessToken, rpcMethod string, dst any) error {
 
 func fetchUserQuotaSummaryAPI(accessToken string) (*QuotaSummary, error) {
 	var qResp QuotaSummaryResponse
-	if err := postAntigravityCloudJSON(accessToken, "retrieveUserQuotaSummary", &qResp); err != nil {
+	if err := postAntigravityCloudJSON(accessToken, "retrieveUserQuotaSummary", &qResp, func(r QuotaSummaryResponse) bool {
+		return r.QuotaSummary != nil || r.Response != nil || len(r.Groups) > 0
+	}); err != nil {
 		return nil, err
 	}
 
@@ -617,7 +624,7 @@ func queryAgyPorts(ports []int) (*quota.QuotaResponse, error) {
 		schemes := []string{"https", "http"}
 		for _, scheme := range schemes {
 			urlStr := fmt.Sprintf("%s://127.0.0.1:%d/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary", scheme, port)
-			
+
 			req, err := http.NewRequest("POST", urlStr, strings.NewReader("{}"))
 			if err != nil {
 				lastErr = err
@@ -766,7 +773,9 @@ func getAccessToken(token string) (string, error) {
 
 func fetchAvailableModels(accessToken string) (*GoogleAvailableModelsResponse, error) {
 	var respData GoogleAvailableModelsResponse
-	if err := postAntigravityCloudJSON(accessToken, "fetchAvailableModels", &respData); err != nil {
+	if err := postAntigravityCloudJSON(accessToken, "fetchAvailableModels", &respData, func(r GoogleAvailableModelsResponse) bool {
+		return r.Models != nil
+	}); err != nil {
 		return nil, err
 	}
 	return &respData, nil

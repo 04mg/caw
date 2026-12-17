@@ -243,3 +243,31 @@ func TestFetchUserQuotaSummaryAPIPrefersPrimaryAndFallsBack(t *testing.T) {
 		t.Fatalf("res.Weekly.Used = %v, want 50", res.Weekly.Used)
 	}
 }
+
+func TestModelsFallbackDiscardsPartialResponse(t *testing.T) {
+	orig := antigravityCloudBaseURLs
+	t.Cleanup(func() { antigravityCloudBaseURLs = orig })
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer test" {
+			t.Error("wrong method or authentication")
+		}
+		switch r.URL.Path {
+		case "/primary/v1internal:fetchAvailableModels":
+			_, _ = w.Write([]byte(`{"models":{"stale":{},"bad":false}}`))
+		case "/fallback/v1internal:fetchAvailableModels":
+			_, _ = w.Write([]byte(`{"models":{"fresh":{}}}`))
+		default:
+			t.Error("unexpected RPC")
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	antigravityCloudBaseURLs = []string{server.URL + "/primary", server.URL + "/fallback"}
+	result, err := fetchAvailableModels("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := result.Models["fresh"]; !ok || len(result.Models) != 1 {
+		t.Fatal("fallback included stale models")
+	}
+}
