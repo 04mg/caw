@@ -50,11 +50,13 @@ console.log()
 // Start caw server
 const serverEnv = {
   ...process.env,
+  HOST: '127.0.0.1',
+  PORT,
   CAW_DB_PATH: dbPath,
   CAW_STATE_PATH: statePath,
 }
 
-const serverArgs = ['server', '--port', PORT, ...EXTRA_ARGS.split(' ').filter(Boolean)]
+const serverArgs = EXTRA_ARGS.split(' ').filter(Boolean)
 const server = spawn(binaryPath, serverArgs, {
   cwd: ROOT,
   env: serverEnv,
@@ -71,7 +73,7 @@ function waitForServer(timeoutMs = 15000) {
     const start = Date.now()
     const check = async () => {
       try {
-        const res = await fetch(`http://127.0.0.1:${PORT}/api/agents`)
+        const res = await fetch(`http://127.0.0.1:${PORT}/api/version`)
         if (res.ok) {
           resolve()
           return

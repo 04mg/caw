@@ -68,7 +68,10 @@ func TestHandlePtyInputRecordsStandaloneEscapeAfterDebounce(t *testing.T) {
 	SetPtyInterruptForTest(id, time.Time{})
 
 	handlePtyInput(id, "\x1b")
-	time.Sleep(150 * time.Millisecond)
+	deadline := time.Now().Add(2 * time.Second)
+	for LastPtyInterrupt(id).IsZero() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	if got := LastPtyInterrupt(id); got.IsZero() {
 		t.Fatal("standalone escape did not record an interrupt")
