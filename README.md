@@ -125,7 +125,7 @@ Caw launches any CLI coding agent that runs in a terminal. These are detected on
   <img src="assets/icons/fx.svg" width="18" alt="Fx" /> <b>Fx</b>
 </p>
 
-Also detected when installed: **Freebuff** (`freebuff --continue`).
+Also detected when installed: <img src="assets/icons/freebuff.svg" width="18" alt="Freebuff" /> **Freebuff** (`freebuff --continue`).
 
 ### Usage quota providers
 
